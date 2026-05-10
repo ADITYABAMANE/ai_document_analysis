@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Document Analysis</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Fraunces:ital,wght@0,300;0,600;0,700;1,300&display=swap');
+
+:root {
+  --bg:       #f5f0e8;
+  --surface:  #fff;
+  --border:   #e2d9c8;
+  --text:     #1a1408;
+  --muted:    #7c6d58;
+  --accent:   #2d4a3e;
+  --accent2:  #c4622d;
+  --accent3:  #3d6b9b;
+  --yellow:   #f5c842;
+  --mono:     'IBM Plex Mono', monospace;
+  --serif:    'Fraunces', serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--mono); min-height: 100vh; }
+
+/* ── Header ── */
+header {
+  background: var(--accent);
+  color: #e8f0e9;
+  padding: 1.2rem 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+header h1 { font-family: var(--serif); font-size: 1.4rem; font-weight: 600; font-style: italic; }
+header h1 em { font-style: normal; color: var(--yellow); }
+header .sub { font-size: .7rem; opacity: .65; margin-left: auto; }
+
+/* ── Layout ── */
+.app { display: grid; grid-template-columns: 360px 1fr; min-height: calc(100vh - 60px); }
+@media(max-width:900px){ .app { grid-template-columns: 1fr; } }
+
+/* ── Left panel ── */
+.left-panel {
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.section {
+  padding: 1.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.section-title {
+  font-size: .65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+
+/* Drop zone */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  padding: 2rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: .2s;
+  background: var(--bg);
+}
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent);
+  background: #e8f0e9;
+}
+.drop-zone .icon { font-size: 2rem; margin-bottom: .5rem; }
+.drop-zone p { font-size: .75rem; color: var(--muted); }
+.drop-zone p strong { color: var(--text); }
+#file-input { display: none; }
+
+/* Task checkboxes */
+.task-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.task-chip {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: .72rem;
+  user-select: none;
+  transition: .15s;
+}
+.task-chip:hover { border-color: var(--accent); }
+.task-chip.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+.task-chip .emoji { font-size: .9rem; }
+
+/* Run button */
+.run-btn {
+  width: 100%;
+  padding: .85rem;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: .04em;
+  transition: .2s;
+}
+.run-btn:hover:not(:disabled) { background: #1d3329; }
+.run-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* File meta */
+.file-meta { font-size: .72rem; color: var(--muted); display: flex; flex-direction: column; gap: .3rem; }
+.file-meta span { display: flex; align-items: center; gap: .4rem; }
+.file-meta strong { color: var(--text); }
+
+/* Q&A */
+.qa-input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: .55rem .7rem;
+  font-family: var(--mono);
+  font-size: .75rem;
+  background: var(--bg);
+  margin-bottom: .6rem;
+  resize: vertical;
+  min-height: 64px;
+}
+.qa-input:focus { outline: none; border-color: var(--accent); }
+.qa-btn {
+  width: 100%;
+  padding: .55rem;
+  background: var(--accent3);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: .75rem;
+  cursor: pointer;
+}
+.qa-answer {
+  margin-top: .7rem;
+  padding: .7rem;
+  background: #e8f0fb;
+  border-radius: 6px;
+  font-size: .75rem;
+  color: var(--accent3);
+  border-left: 3px solid var(--accent3);
+  display: none;
+}
+
+/* ── Right panel ── */
+.right-panel { padding: 2rem; display: flex; flex-direction: column; gap: 1.4rem; overflow-y: auto; }
+
+/* Empty state */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  color: var(--muted);
+  gap: 1rem;
+}
+.empty-state .big { font-size: 3rem; }
+.empty-state p { font-size: .8rem; max-width: 280px; }
+
+/* Result cards */
+.result-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.result-card-header {
+  padding: .8rem 1.1rem;
+  background: var(--text);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.result-card-body { padding: 1.2rem; }
+
+/* Summary */
+.exec-summary { font-family: var(--serif); font-size: 1rem; line-height: 1.65; color: var(--text); margin-bottom: 1rem; }
+.one-liner {
+  background: var(--yellow);
+  border-radius: 6px;
+  padding: .6rem .9rem;
+  font-size: .8rem;
+  color: #1a1408;
+  margin-bottom: 1rem;
+}
+.key-points { list-style: none; display: flex; flex-direction: column; gap: .4rem; }
+.key-points li {
+  padding: .4rem .7rem;
+  border-left: 3px solid var(--accent);
+  background: #f0f7f4;
+  border-radius: 0 6px 6px 0;
+  font-size: .8rem;
+  line-height: 1.4;
+}
+
+/* Entities */
+.entity-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .8rem; }
+.entity-group { }
+.entity-group-title { font-size: .65rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: .4rem; }
+.entity-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.tag {
+  padding: .2rem .55rem;
+  border-radius: 20px;
+  font-size: .7rem;
+  background: var(--border);
+  color: var(--text);
+}
+
+/* Classify */
+.classify-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .8rem; }
+.classify-item { }
+.classify-label { font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .2rem; }
+.classify-value { font-size: .9rem; font-weight: 600; color: var(--accent); }
+
+/* Sentiment */
+.sentiment-score-bar { height: 8px; background: var(--border); border-radius: 4px; margin: .5rem 0 1rem; }
+.sentiment-score-fill { height: 8px; border-radius: 4px; background: var(--accent); transition: width .8s; }
+.risk-list { display: flex; flex-direction: column; gap: .4rem; }
+.risk-item { display: flex; align-items: center; gap: .6rem; font-size: .78rem; }
+.severity-badge {
+  font-size: .62rem;
+  padding: .1rem .45rem;
+  border-radius: 10px;
+  font-weight: 700;
+}
+.severity-High   { background: #fde8e8; color: #c0392b; }
+.severity-Medium { background: #fef3c7; color: #92400e; }
+.severity-Low    { background: #d1fae5; color: #065f46; }
+
+/* Loader */
+.loader { display: flex; align-items: center; gap: .7rem; color: var(--muted); font-size: .8rem; padding: 2rem; }
+.spinner {
+  width: 20px; height: 20px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AI Document <em>Analysis</em></h1>
+  <div class="sub">NLP · Extraction · Q&A</div>
+</header>
+
+<div class="app">
+
+  <!-- ── LEFT PANEL ── -->
+  <aside class="left-panel">
+
+    <!-- Upload -->
+    <div class="section">
+      <div class="section-title">📄 Document</div>
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="icon">⬆️</div>
+        <p><strong>Click or drag to upload</strong><br/>PDF, DOCX, TXT, MD · max 20 MB</p>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.docx,.doc,.txt,.md,.csv"/>
+      <div id="file-meta" style="margin-top:.8rem;display:none" class="file-meta"></div>
+    </div>
+
+    <!-- Tasks -->
+    <div class="section">
+      <div class="section-title">🧠 Analysis tasks</div>
+      <div class="task-grid" id="task-grid">
+        <div class="task-chip selected" data-task="summarise"><span class="emoji">📝</span>Summarise</div>
+        <div class="task-chip selected" data-task="entities"><span class="emoji">🏷️</span>Entities</div>
+        <div class="task-chip selected" data-task="classify"><span class="emoji">📂</span>Classify</div>
+        <div class="task-chip selected" data-task="sentiment"><span class="emoji">📊</span>Sentiment</div>
+        <div class="task-chip" data-task="actions"><span class="emoji">✅</span>Actions</div>
+        <div class="task-chip" data-task="structured"><span class="emoji">📋</span>Structured</div>
+      </div>
+    </div>
+
+    <!-- Run -->
+    <div class="section">
+      <button class="run-btn" id="run-btn" onclick="runAnalysis()">▶ Run Analysis</button>
+      <div style="margin-top:.6rem">
+        <button class="run-btn" id="demo-btn" onclick="runDemo()" style="background:var(--accent2)">⚡ Demo (no API key needed)</button>
+      </div>
+    </div>
+
+    <!-- Q&A -->
+    <div class="section">
+      <div class="section-title">💬 Ask a question</div>
+      <textarea class="qa-input" id="qa-input" placeholder="e.g. What is the main conclusion?"></textarea>
+      <button class="qa-btn" onclick="askQuestion()">Ask →</button>
+      <div class="qa-answer" id="qa-answer"></div>
+    </div>
+
+  </aside>
+
+  <!-- ── RIGHT PANEL ── -->
+  <main class="right-panel" id="right-panel">
+    <div class="empty-state" id="empty-state">
+      <div class="big">🔍</div>
+      <p>Upload a document and click <strong>Run Analysis</strong> — or try the <strong>Demo</strong> button to see results instantly.</p>
+    </div>
+  </main>
+
+</div>
+
+<script>
+const API = 'http://localhost:8001';
+let documentText = '';
+let selectedTasks = new Set(['summarise','entities','classify','sentiment']);
+
+// ── Task chips ────────────────────────────────────────────────────────────────
+document.querySelectorAll('.task-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const t = chip.dataset.task;
+    if (selectedTasks.has(t)) { selectedTasks.delete(t); chip.classList.remove('selected'); }
+    else { selectedTasks.add(t); chip.classList.add('selected'); }
+  });
+});
+
+// ── Drop zone ─────────────────────────────────────────────────────────────────
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('dragover'); handleFile(e.dataTransfer.files[0]); });
+document.getElementById('file-input').addEventListener('change', e => handleFile(e.target.files[0]));
+
+async function handleFile(file) {
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('file', file);
+  setLoading('Extracting text…');
+
+  try {
+    const r = await fetch(API + '/api/upload', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    documentText = data.full_text;
+    document.getElementById('file-meta').style.display = 'block';
+    document.getElementById('file-meta').innerHTML = `
+      <span>📄 <strong>${data.filename}</strong></span>
+      <span>📊 <strong>${data.word_count.toLocaleString()}</strong> words · ~${data.read_time_min} min read</span>
+      <span>💾 ${(data.size_bytes/1024).toFixed(1)} KB</span>
+    `;
+    clearPanel();
+    showInfo(`✅ "${file.name}" loaded — ${data.word_count.toLocaleString()} words extracted.`);
+  } catch (e) {
+    showInfo('⚠️ Could not connect to backend. Paste text below or use Demo mode.', true);
+  }
+}
+
+// ── Run Analysis ──────────────────────────────────────────────────────────────
+async function runAnalysis() {
+  if (!documentText) { alert('Please upload a document first.'); return; }
+  setLoading('Running NLP pipeline…');
+
+  try {
+    const r = await fetch(API + '/api/analyse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document_text: documentText, tasks: [...selectedTasks] }),
+    });
+    const data = await r.json();
+    renderResults(data.results);
+  } catch (e) {
+    showInfo('⚠️ Analysis failed. Make sure OPENAI_API_KEY is set in your .env, or use Demo mode.', true);
+  }
+}
+
+// ── Demo mode ─────────────────────────────────────────────────────────────────
+async function runDemo() {
+  setLoading('Loading demo results…');
+  try {
+    const r = await fetch(API + '/api/demo-analyse', { method: 'POST' });
+    const data = await r.json();
+    renderResults(data.results);
+  } catch {
+    // Fully offline fallback
+    renderResults(DEMO_DATA);
+  }
+}
+
+// ── Q&A ───────────────────────────────────────────────────────────────────────
+async function askQuestion() {
+  const q = document.getElementById('qa-input').value.trim();
+  if (!q) return;
+  const ans = document.getElementById('qa-answer');
+  ans.style.display = 'block';
+  ans.textContent = '⏳ Thinking…';
+  try {
+    const r = await fetch(API + '/api/qa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ document_text: documentText || 'Demo document about Q3 earnings.', question: q }),
+    });
+    const data = await r.json();
+    ans.textContent = '💬 ' + data.answer;
+  } catch {
+    ans.textContent = '⚠️ Q&A requires a running backend with OPENAI_API_KEY configured.';
+  }
+}
+
+// ── Rendering ─────────────────────────────────────────────────────────────────
+function setLoading(msg) {
+  document.getElementById('empty-state') && (document.getElementById('empty-state').style.display = 'none');
+  document.getElementById('right-panel').innerHTML = `
+    <div class="loader"><div class="spinner"></div>${msg}</div>`;
+}
+
+function clearPanel() {
+  document.getElementById('right-panel').innerHTML = '';
+}
+
+function showInfo(msg, warn = false) {
+  document.getElementById('right-panel').innerHTML = `
+    <div style="padding:1.5rem;font-size:.8rem;color:${warn ? '#c4622d':'#2d4a3e'};
+      background:${warn ? '#fdf0e8':'#edf7f2'};border-radius:8px;border:1px solid ${warn ? '#f5c29b':'#b2dfc8'}">
+      ${msg}
+    </div>`;
+}
+
+function renderResults(r) {
+  const panel = document.getElementById('right-panel');
+  panel.innerHTML = '';
+
+  if (r.summary)   panel.appendChild(renderSummary(r.summary));
+  if (r.classify)  panel.appendChild(renderClassify(r.classify));
+  if (r.entities)  panel.appendChild(renderEntities(r.entities));
+  if (r.sentiment) panel.appendChild(renderSentiment(r.sentiment));
+  if (r.actions)   panel.appendChild(renderActions(r.actions));
+}
+
+function card(emoji, title, bodyHTML) {
+  const c = document.createElement('div');
+  c.className = 'result-card';
+  c.innerHTML = `
+    <div class="result-card-header">${emoji} ${title}</div>
+    <div class="result-card-body">${bodyHTML}</div>
+  `;
+  return c;
+}
+
+function renderSummary(s) {
+  const points = (s.key_points || []).map(p => `<li>${p}</li>`).join('');
+  return card('📝', 'Summary', `
+    <div class="one-liner">💡 ${s.one_liner || ''}</div>
+    <p class="exec-summary">${s.executive_summary || ''}</p>
+    <ul class="key-points">${points}</ul>
+  `);
+}
+
+function renderClassify(c) {
+  const items = Object.entries({ Type: c.type, Domain: c.domain, Tone: c.tone, Complexity: c.complexity, Language: c.language })
+    .map(([k,v]) => `<div class="classify-item"><div class="classify-label">${k}</div><div class="classify-value">${v}</div></div>`)
+    .join('');
+  const topics = (c.topics || []).map(t => `<span class="tag">${t}</span>`).join('');
+  return card('📂', 'Document Classification', `
+    <div class="classify-grid">${items}</div>
+    <div style="margin-top:1rem"><div class="entity-group-title">Topics</div><div class="entity-tags">${topics}</div></div>
+  `);
+}
+
+function renderEntities(e) {
+  const groups = [
+    ['People',         e.people        || []],
+    ['Organisations',  e.organisations || []],
+    ['Locations',      e.locations     || []],
+    ['Dates',          e.dates         || []],
+    ['Amounts',        e.amounts       || []],
+    ['Key Terms',      e.key_terms     || []],
+  ];
+  const html = groups.map(([label, items]) => {
+    if (!items.length) return '';
+    const tags = items.map(i => `<span class="tag">${i}</span>`).join('');
+    return `<div class="entity-group"><div class="entity-group-title">${label}</div><div class="entity-tags">${tags}</div></div>`;
+  }).join('');
+  return card('🏷️', 'Named Entities', `<div class="entity-groups">${html}</div>`);
+}
+
+function renderSentiment(s) {
+  const score = ((s.sentiment_score + 1) / 2 * 100).toFixed(0);
+  const risks = (s.risk_signals || []).map(r => `
+    <div class="risk-item">
+      <span class="severity-badge severity-${r.severity}">${r.severity}</span>
+      ${r.signal}
+    </div>`).join('');
+  const opps = (s.opportunities || []).map(o => `<li style="padding:.3rem 0;font-size:.78rem;border-bottom:1px solid #e2d9c8">✦ ${o}</li>`).join('');
+  const flags = (s.red_flags || []).map(f => `<li style="color:#c0392b;font-size:.78rem;padding:.3rem 0">⚑ ${f}</li>`).join('');
+
+  return card('📊', 'Sentiment & Risk', `
+    <div style="display:flex;align-items:center;gap:1rem;margin-bottom:.5rem">
+      <div style="font-size:1.2rem;font-weight:700;color:var(--accent)">${s.overall_sentiment}</div>
+      <div style="font-size:.75rem;color:var(--muted)">Score: ${s.sentiment_score > 0 ? '+' : ''}${s.sentiment_score}</div>
+    </div>
+    <div class="sentiment-score-bar">
+      <div class="sentiment-score-fill" style="width:${score}%;background:${s.sentiment_score > 0 ? 'var(--accent)' : '#c0392b'}"></div>
+    </div>
+    ${risks ? `<div style="margin-bottom:1rem"><div class="entity-group-title">Risk Signals</div><div class="risk-list">${risks}</div></div>` : ''}
+    ${opps  ? `<div style="margin-bottom:.8rem"><div class="entity-group-title">Opportunities</div><ul style="list-style:none">${opps}</ul></div>` : ''}
+    ${flags ? `<div><div class="entity-group-title">Red Flags</div><ul style="list-style:none">${flags}</ul></div>` : ''}
+  `);
+}
+
+function renderActions(items) {
+  if (!items || !items.length) return card('✅', 'Action Items', '<p style="color:var(--muted);font-size:.8rem">No action items detected.</p>');
+  const rows = items.map(a => `
+    <tr>
+      <td style="padding:.45rem .6rem;border-bottom:1px solid var(--border)">${a.action}</td>
+      <td style="padding:.45rem .6rem;border-bottom:1px solid var(--border);color:var(--muted)">${a.owner||'—'}</td>
+      <td style="padding:.45rem .6rem;border-bottom:1px solid var(--border);color:var(--muted)">${a.deadline||'—'}</td>
+      <td style="padding:.45rem .6rem;border-bottom:1px solid var(--border)">
+        <span class="severity-badge severity-${a.priority}">${a.priority}</span>
+      </td>
+    </tr>`).join('');
+  return card('✅', 'Action Items', `
+    <table style="width:100%;border-collapse:collapse;font-size:.78rem">
+      <thead><tr style="color:var(--muted);font-size:.65rem;text-transform:uppercase;letter-spacing:.07em">
+        <th style="padding:.4rem .6rem;text-align:left">Action</th>
+        <th style="padding:.4rem .6rem;text-align:left">Owner</th>
+        <th style="padding:.4rem .6rem;text-align:left">Deadline</th>
+        <th style="padding:.4rem .6rem;text-align:left">Priority</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `);
+}
+
+// ── Offline demo data ─────────────────────────────────────────────────────────
+const DEMO_DATA = {
+  summary: {
+    executive_summary: "Q3 2024 showed strong revenue growth of 23% YoY driven by enterprise software sales and expanded APAC operations. Gross margin improved to 68% despite supply chain pressures. Customer acquisition cost decreased 12% while NPS hit an all-time high of 74.",
+    key_points: [
+      "Revenue grew 23% year-over-year to $4.2M in Q3 2024",
+      "Enterprise segment now represents 61% of total revenue",
+      "APAC expansion driving 40% of new customer acquisition",
+      "Gross margin improved from 64% to 68%",
+      "Customer Acquisition Cost reduced by 12% through referral programs",
+      "Net Promoter Score reached all-time high of 74",
+      "Hiring plan: 18 engineers and 6 sales roles in Q4",
+    ],
+    one_liner: "Record Q3 performance with 23% revenue growth and margin expansion positions the company for a strong year-end close.",
+  },
+  entities: {
+    people:        ["Sarah Chen (CEO)", "Marcus Webb (CFO)", "Priya Nair (VP Sales)"],
+    organisations: ["Apex Corp", "Meridian Partners", "TechVision APAC"],
+    locations:     ["Singapore", "Sydney", "San Francisco"],
+    dates:         ["Q3 2024", "October 15 2024", "December 31 2024"],
+    amounts:       ["$4.2M revenue", "$1.8M ARR", "68% gross margin"],
+    key_terms:     ["ARR", "NPS", "enterprise", "APAC", "CAC", "churn", "pipeline"],
+  },
+  classify: {
+    type:       "Report",
+    domain:     "Finance",
+    language:   "en",
+    tone:       "Formal",
+    complexity: "Medium",
+    topics:     ["Revenue Growth", "Enterprise Sales", "APAC Expansion", "Hiring", "Margins"],
+  },
+  sentiment: {
+    overall_sentiment: "Positive",
+    sentiment_score:   0.78,
+    risk_signals:      [{ signal: "Supply chain pressures", severity: "Medium" }],
+    opportunities:     ["APAC market expansion", "Enterprise upsell pipeline", "Referral program scaling"],
+    red_flags:         [],
+  },
+};
+</script>
+</body>
+</html>
